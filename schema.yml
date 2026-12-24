@@ -1,0 +1,49 @@
+openapi: 3.0.3
+info:
+  title: MotionNode API
+  version: 0.1.0
+  description: Backend API for the MotionNode wireless motion instrumentation platform.
+paths:
+  /api/v1/health/:
+    get:
+      operationId: health_retrieve
+      description: Public liveness/readiness endpoint verifying database connectivity.
+      tags:
+      - Health
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+          description: Database unavailable
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        database:
+          type: string
+      required:
+      - database
+      - status
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

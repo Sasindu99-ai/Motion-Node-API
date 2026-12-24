@@ -1,0 +1,79 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+jobs:
+  quality-gate:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: motionnode
+          POSTGRES_PASSWORD: motionnode_ci_password
+          POSTGRES_DB: motionnode_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python & dependencies
+        run: uv sync --locked
+
+      - name: Lint (Ruff)
+        run: uv run ruff check .
+
+      - name: Format check (Ruff)
+        run: uv run ruff format --check .
+
+      - name: Typecheck (Mypy)
+        run: uv run mypy .
+
+      - name: Migration currency check
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          DATABASE_URL: postgres://motionnode:motionnode_ci_password@localhost:5432/motionnode_test
+          SECRET_KEY: ci-test-secret-key-not-for-production
+        run: uv run python manage.py makemigrations --check --dry-run
+
+      - name: Run tests (Pytest)
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          DATABASE_URL: postgres://motionnode:motionnode_ci_password@localhost:5432/motionnode_test
+          SECRET_KEY: ci-test-secret-key-not-for-production
+        run: uv run pytest -v
+
+      - name: Verify OpenAPI schema currency
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          DATABASE_URL: postgres://motionnode:motionnode_ci_password@localhost:5432/motionnode_test
+          SECRET_KEY: ci-test-secret-key-not-for-production
+        run: |
+          uv run python manage.py spectacular --file schema.yml --fail-on-warn
+          git diff --exit-code schema.yml
+
+      - name: Production deploy check
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          DATABASE_URL: postgres://motionnode:motionnode_ci_password@localhost:5432/motionnode_test
+          SECRET_KEY: ci-test-secret-key-not-for-production-only-for-system-check-0123456789
+          ALLOWED_HOSTS: api.example.com
+        run: uv run python manage.py check --deploy --fail-level WARNING
