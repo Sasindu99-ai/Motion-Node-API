@@ -4,9 +4,52 @@ info:
   version: 0.1.0
   description: Backend API for the MotionNode wireless motion instrumentation platform.
 paths:
+  /api/device/v1/config/:
+    get:
+      operationId: device_v1_config_retrieve
+      description: Device-authenticated endpoint returning enabled sensors and heartbeat
+        settings.
+      tags:
+      - Device Ingestion
+      security:
+      - DeviceTokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceConfigResponse'
+          description: ''
+  /api/device/v1/heartbeat/:
+    post:
+      operationId: device_v1_heartbeat_create
+      description: Device-authenticated heartbeat reporting independent acquisition,
+        sync, and power state.
+      tags:
+      - Device Ingestion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceHeartbeat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceHeartbeat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceHeartbeat'
+      security:
+      - DeviceTokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceStatus'
+          description: ''
   /api/v1/auth/csrf/:
     get:
-      operationId: auth_csrf_retrieve
+      operationId: v1_auth_csrf_retrieve
       description: Ensure a CSRF cookie is set and return the token for browser clients.
       tags:
       - Auth
@@ -22,7 +65,7 @@ paths:
           description: ''
   /api/v1/auth/login/:
     post:
-      operationId: auth_login_create
+      operationId: v1_auth_login_create
       description: Authenticate an active human user by email and password.
       tags:
       - Auth
@@ -54,7 +97,7 @@ paths:
           description: Too many login attempts
   /api/v1/auth/logout/:
     post:
-      operationId: auth_logout_create
+      operationId: v1_auth_logout_create
       description: Terminate the current authenticated browser session.
       tags:
       - Auth
@@ -65,7 +108,7 @@ paths:
           description: No response body
   /api/v1/auth/me/:
     get:
-      operationId: auth_me_retrieve
+      operationId: v1_auth_me_retrieve
       description: Return the currently authenticated user's profile and role.
       tags:
       - Auth
@@ -80,7 +123,7 @@ paths:
           description: ''
   /api/v1/auth/password/:
     post:
-      operationId: auth_password_create
+      operationId: v1_auth_password_create
       description: Allow an authenticated user to change their own password.
       tags:
       - Auth
@@ -101,9 +144,315 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/device-models/:
+    get:
+      operationId: v1_device_models_list
+      description: List device models or register a new hardware model with capabilities.
+      tags:
+      - Device Catalogue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceModel'
+          description: ''
+    post:
+      operationId: v1_device_models_create
+      description: List device models or register a new hardware model with capabilities.
+      tags:
+      - Device Catalogue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceModelWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceModelWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceModelWrite'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceModel'
+          description: ''
+  /api/v1/device-models/{model_id}/:
+    get:
+      operationId: v1_device_models_retrieve
+      parameters:
+      - in: path
+        name: model_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Device Catalogue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceModel'
+          description: ''
+    patch:
+      operationId: v1_device_models_partial_update
+      parameters:
+      - in: path
+        name: model_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Device Catalogue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceModelUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceModelUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceModelUpdate'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceModel'
+          description: ''
+  /api/v1/devices/:
+    get:
+      operationId: v1_devices_list
+      description: List authorized devices or register a new device (superadmin only).
+      tags:
+      - Devices
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Device'
+          description: ''
+    post:
+      operationId: v1_devices_create
+      description: List authorized devices or register a new device (superadmin only).
+      tags:
+      - Devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRegister'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceRegister'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceRegister'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegisterResponse'
+          description: ''
+  /api/v1/devices/{device_id}/:
+    get:
+      operationId: v1_devices_retrieve
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Devices
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+          description: ''
+    patch:
+      operationId: v1_devices_partial_update
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceUpdate'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+          description: ''
+  /api/v1/devices/{device_id}/access-grants/:
+    get:
+      operationId: v1_devices_access_grants_list
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Devices
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceAccess'
+          description: ''
+    post:
+      operationId: v1_devices_access_grants_create
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceAccessCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceAccessCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceAccessCreate'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceAccess'
+          description: ''
+  /api/v1/devices/{device_id}/access-grants/{grant_id}/:
+    delete:
+      operationId: v1_devices_access_grants_destroy
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: grant_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Devices
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/devices/{device_id}/credentials/revoke/:
+    post:
+      operationId: v1_devices_credentials_revoke_create
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Devices
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/devices/{device_id}/credentials/rotate/:
+    post:
+      operationId: v1_devices_credentials_rotate_create
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CredentialRotate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CredentialRotate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CredentialRotate'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialIssuedResponse'
+          description: ''
   /api/v1/health/:
     get:
-      operationId: health_retrieve
+      operationId: v1_health_retrieve
       description: Public liveness/readiness endpoint verifying database connectivity.
       tags:
       - Health
@@ -123,9 +472,85 @@ paths:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
           description: Database unavailable
+  /api/v1/sensor-types/:
+    get:
+      operationId: v1_sensor_types_list
+      description: List canonical sensor types or add a new capability (superadmin
+        write).
+      tags:
+      - Device Catalogue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SensorType'
+          description: ''
+    post:
+      operationId: v1_sensor_types_create
+      description: List canonical sensor types or add a new capability (superadmin
+        write).
+      tags:
+      - Device Catalogue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SensorType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SensorType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SensorType'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SensorType'
+          description: ''
+  /api/v1/sensor-types/{sensor_id}/:
+    patch:
+      operationId: v1_sensor_types_partial_update
+      parameters:
+      - in: path
+        name: sensor_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Device Catalogue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSensorType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSensorType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSensorType'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SensorType'
+          description: ''
   /api/v1/users/:
     get:
-      operationId: users_list
+      operationId: v1_users_list
       description: Superadmin endpoint to list and provision user accounts.
       tags:
       - Users
@@ -141,7 +566,7 @@ paths:
                   $ref: '#/components/schemas/User'
           description: ''
     post:
-      operationId: users_create
+      operationId: v1_users_create
       description: Superadmin endpoint to list and provision user accounts.
       tags:
       - Users
@@ -168,7 +593,7 @@ paths:
           description: ''
   /api/v1/users/{user_id}/:
     get:
-      operationId: users_retrieve
+      operationId: v1_users_retrieve
       description: Superadmin endpoint to retrieve or update a managed user account.
       parameters:
       - in: path
@@ -188,7 +613,7 @@ paths:
                 $ref: '#/components/schemas/User'
           description: ''
     patch:
-      operationId: users_partial_update
+      operationId: v1_users_partial_update
       description: Superadmin endpoint to retrieve or update a managed user account.
       parameters:
       - in: path
@@ -220,6 +645,46 @@ paths:
           description: ''
 components:
   schemas:
+    AcquisitionStateEnum:
+      enum:
+      - idle
+      - recording
+      - fault
+      type: string
+      description: |-
+        * `idle` - Idle
+        * `recording` - Recording
+        * `fault` - Fault
+    CategoryEnum:
+      enum:
+      - motion
+      - gnss
+      - environment
+      - power
+      - other
+      type: string
+      description: |-
+        * `motion` - Motion
+        * `gnss` - GNSS
+        * `environment` - Environment
+        * `power` - Power
+        * `other` - Other
+    CredentialIssuedResponse:
+      type: object
+      properties:
+        device_token:
+          type: string
+        credential:
+          $ref: '#/components/schemas/DeviceCredentialSummary'
+      required:
+      - credential
+      - device_token
+    CredentialRotate:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 64
     Csrf:
       type: object
       properties:
@@ -227,6 +692,496 @@ components:
           type: string
       required:
       - csrf_token
+    Device:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        serial_number:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 120
+        device_model:
+          type: integer
+        device_model_code:
+          type: string
+          readOnly: true
+        owner:
+          type: integer
+          nullable: true
+        owner_email:
+          type: string
+          format: email
+          readOnly: true
+          nullable: true
+        is_simulated:
+          type: boolean
+        registration_state:
+          $ref: '#/components/schemas/RegistrationStateEnum'
+        firmware_version:
+          type: string
+          maxLength: 64
+        installed_sensors:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceSensorRead'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DeviceStatus'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - device_model
+      - device_model_code
+      - id
+      - installed_sensors
+      - owner_email
+      - serial_number
+      - status
+      - updated_at
+    DeviceAccess:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        device:
+          type: integer
+        user:
+          type: integer
+          nullable: true
+        user_email:
+          type: string
+          format: email
+          readOnly: true
+          nullable: true
+        group:
+          type: integer
+          nullable: true
+        group_name:
+          type: string
+          readOnly: true
+          nullable: true
+        permission_level:
+          $ref: '#/components/schemas/PermissionLevelEnum'
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - device
+      - group_name
+      - id
+      - user_email
+    DeviceAccessCreate:
+      type: object
+      properties:
+        user:
+          type: integer
+          nullable: true
+        group:
+          type: integer
+          nullable: true
+        permission_level:
+          allOf:
+          - $ref: '#/components/schemas/PermissionLevelEnum'
+          default: viewer
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+    DeviceConfigResponse:
+      type: object
+      properties:
+        device_serial:
+          type: string
+        device_model:
+          type: string
+        heartbeat_interval_seconds:
+          type: integer
+        sensors:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceSensorRead'
+      required:
+      - device_model
+      - device_serial
+      - heartbeat_interval_seconds
+      - sensors
+    DeviceCredentialSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        key_id:
+          type: string
+          maxLength: 40
+        label:
+          type: string
+          maxLength: 64
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - created_at
+      - id
+      - key_id
+    DeviceHeartbeat:
+      type: object
+      properties:
+        device_serial:
+          type: string
+          maxLength: 64
+        firmware_version:
+          type: string
+          maxLength: 64
+        acquisition_state:
+          $ref: '#/components/schemas/AcquisitionStateEnum'
+        active_session_id:
+          type: string
+          format: uuid
+          nullable: true
+        sync_state:
+          $ref: '#/components/schemas/SyncStateEnum'
+        queued_batches:
+          type: integer
+          minimum: 0
+        oldest_queued_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_upload_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_sync_error:
+          type: string
+          maxLength: 500
+        rssi_dbm:
+          type: integer
+          maximum: 0
+          minimum: -127
+          nullable: true
+        battery_mv:
+          type: integer
+          maximum: 30000
+          minimum: 0
+          nullable: true
+        battery_pct:
+          type: number
+          format: double
+          maximum: 100.0
+          minimum: 0.0
+          nullable: true
+        supply_source:
+          $ref: '#/components/schemas/SupplySourceEnum'
+        sensor_faults:
+          type: array
+          items:
+            type: string
+            maxLength: 120
+    DeviceModel:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 120
+        hardware_revision:
+          type: string
+          maxLength: 32
+        min_firmware_version:
+          type: string
+          maxLength: 32
+        description:
+          type: string
+        is_active:
+          type: boolean
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceModelSensorRead'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - capabilities
+      - code
+      - created_at
+      - id
+      - name
+    DeviceModelSensorInput:
+      type: object
+      properties:
+        sensor_type:
+          type: string
+        is_optional:
+          type: boolean
+          default: false
+        nominal_rate_hz:
+          type: number
+          format: double
+          minimum: 0.001
+          nullable: true
+        unit:
+          type: string
+          default: ''
+          maxLength: 32
+        notes:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - sensor_type
+    DeviceModelSensorRead:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        sensor_code:
+          type: string
+          readOnly: true
+        sensor_name:
+          type: string
+          readOnly: true
+        category:
+          type: string
+          readOnly: true
+        is_optional:
+          type: boolean
+        nominal_rate_hz:
+          type: number
+          format: double
+          nullable: true
+        unit:
+          type: string
+          maxLength: 32
+        notes:
+          type: string
+          maxLength: 255
+      required:
+      - category
+      - id
+      - sensor_code
+      - sensor_name
+    DeviceModelWrite:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          maxLength: 120
+        hardware_revision:
+          type: string
+          default: ''
+          maxLength: 32
+        min_firmware_version:
+          type: string
+          default: ''
+          maxLength: 32
+        description:
+          type: string
+          default: ''
+        is_active:
+          type: boolean
+          default: true
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceModelSensorInput'
+      required:
+      - code
+      - name
+    DeviceRegister:
+      type: object
+      properties:
+        serial_number:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          default: ''
+          maxLength: 120
+        device_model:
+          type: string
+        owner:
+          type: integer
+          nullable: true
+        is_simulated:
+          type: boolean
+          default: false
+        firmware_version:
+          type: string
+          default: ''
+          maxLength: 64
+        auto_populate_sensors:
+          type: boolean
+          default: true
+        installed_sensors:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceSensorInput'
+      required:
+      - device_model
+      - serial_number
+    DeviceRegisterResponse:
+      type: object
+      properties:
+        device:
+          $ref: '#/components/schemas/Device'
+        device_token:
+          type: string
+        credential:
+          $ref: '#/components/schemas/DeviceCredentialSummary'
+      required:
+      - credential
+      - device
+      - device_token
+    DeviceSensorInput:
+      type: object
+      properties:
+        sensor_type:
+          type: string
+        channel:
+          type: string
+          default: default
+          maxLength: 32
+        unit:
+          type: string
+          default: ''
+          maxLength: 32
+        configured_rate_hz:
+          type: number
+          format: double
+          minimum: 0.001
+          nullable: true
+        is_enabled:
+          type: boolean
+          default: true
+      required:
+      - sensor_type
+    DeviceSensorRead:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        sensor_code:
+          type: string
+          readOnly: true
+        sensor_name:
+          type: string
+          readOnly: true
+        channel:
+          type: string
+          maxLength: 32
+        unit:
+          type: string
+          maxLength: 32
+        configured_rate_hz:
+          type: number
+          format: double
+          nullable: true
+        is_enabled:
+          type: boolean
+      required:
+      - id
+      - sensor_code
+      - sensor_name
+    DeviceStatus:
+      type: object
+      properties:
+        is_online:
+          type: boolean
+          readOnly: true
+        last_heartbeat_at:
+          type: string
+          format: date-time
+          nullable: true
+        acquisition_state:
+          $ref: '#/components/schemas/AcquisitionStateEnum'
+        active_session_id:
+          type: string
+          format: uuid
+          nullable: true
+        sync_state:
+          $ref: '#/components/schemas/SyncStateEnum'
+        queued_batches:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        oldest_queued_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_upload_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_sync_error:
+          type: string
+          maxLength: 500
+        rssi_dbm:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+          nullable: true
+        battery_mv:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        battery_pct:
+          type: number
+          format: double
+          nullable: true
+        supply_source:
+          $ref: '#/components/schemas/SupplySourceEnum'
+        sensor_faults: {}
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - is_online
+      - updated_at
     HealthResponse:
       type: object
       properties:
@@ -295,6 +1250,46 @@ components:
       required:
       - current_password
       - new_password
+    PatchedDeviceModelUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        hardware_revision:
+          type: string
+          maxLength: 32
+        min_firmware_version:
+          type: string
+          maxLength: 32
+        description:
+          type: string
+        is_active:
+          type: boolean
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceModelSensorInput'
+    PatchedDeviceUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        owner:
+          type: integer
+          nullable: true
+        registration_state:
+          $ref: '#/components/schemas/RegistrationStateEnum'
+        firmware_version:
+          type: string
+          maxLength: 64
+        is_simulated:
+          type: boolean
+        installed_sensors:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceSensorInput'
     PatchedManagedUserUpdate:
       type: object
       properties:
@@ -308,6 +1303,54 @@ components:
           $ref: '#/components/schemas/RoleEnum'
         is_active:
           type: boolean
+    PatchedSensorType:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        default_unit:
+          type: string
+          maxLength: 32
+        description:
+          type: string
+        is_provisional:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PermissionLevelEnum:
+      enum:
+      - viewer
+      - operator
+      - manager
+      type: string
+      description: |-
+        * `viewer` - Viewer
+        * `operator` - Operator
+        * `manager` - Manager
+    RegistrationStateEnum:
+      enum:
+      - provisioned
+      - active
+      - suspended
+      - decommissioned
+      type: string
+      description: |-
+        * `provisioned` - Provisioned
+        * `active` - Active
+        * `suspended` - Suspended
+        * `decommissioned` - Decommissioned
     RoleEnum:
       enum:
       - user
@@ -318,6 +1361,61 @@ components:
         * `user` - User
         * `staff` - Staff
         * `superadmin` - Superadmin
+    SensorType:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 40
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        default_unit:
+          type: string
+          maxLength: 32
+        description:
+          type: string
+        is_provisional:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - code
+      - created_at
+      - id
+      - name
+    SupplySourceEnum:
+      enum:
+      - unknown
+      - battery
+      - external
+      - charging
+      type: string
+      description: |-
+        * `unknown` - Unknown
+        * `battery` - Battery
+        * `external` - External
+        * `charging` - Charging
+    SyncStateEnum:
+      enum:
+      - idle
+      - uploading
+      - backlog
+      - error
+      type: string
+      description: |-
+        * `idle` - Idle
+        * `uploading` - Uploading
+        * `backlog` - Backlog
+        * `error` - Error
     User:
       type: object
       properties:
@@ -364,6 +1462,11 @@ components:
       - last_name
       - role
   securitySchemes:
+    DeviceTokenAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Per-device token formatted as `Device <key_id>.<secret>`.
     cookieAuth:
       type: apiKey
       in: cookie

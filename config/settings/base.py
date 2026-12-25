@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     # Local apps
     "apps.core",
     "apps.accounts",
+    "apps.devices",
 ]
 
 MIDDLEWARE = [
@@ -97,6 +98,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "login": env("AUTH_LOGIN_THROTTLE_RATE", default="10/min"),
+        "device_heartbeat": env("DEVICE_HEARTBEAT_THROTTLE_RATE", default="120/min"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -117,6 +119,9 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_DOMAIN = COOKIE_DOMAIN
 CSRF_COOKIE_DOMAIN = COOKIE_DOMAIN
+
+DEVICE_ONLINE_TIMEOUT_SECONDS = env.int("DEVICE_ONLINE_TIMEOUT_SECONDS", default=45)
+DEVICE_HEARTBEAT_INTERVAL_SECONDS = env.int("DEVICE_HEARTBEAT_INTERVAL_SECONDS", default=15)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "MotionNode API",
