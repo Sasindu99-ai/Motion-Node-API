@@ -47,6 +47,124 @@ paths:
               schema:
                 $ref: '#/components/schemas/DeviceStatus'
           description: ''
+  /api/device/v1/sessions/:
+    post:
+      operationId: device_v1_sessions_create
+      description: Device-authenticated endpoint to start or reconcile a recording
+        session UUID.
+      tags:
+      - Device Ingestion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceSessionStart'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceSessionStart'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceSessionStart'
+        required: true
+      security:
+      - DeviceTokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingSession'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingSession'
+          description: ''
+        '403':
+          description: Serial or session belongs to another device
+        '409':
+          description: Session is archived
+  /api/device/v1/sessions/{session_id}/stop/:
+    post:
+      operationId: device_v1_sessions_stop_create
+      description: Device-authenticated endpoint to close a recording session.
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Device Ingestion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceSessionStop'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceSessionStop'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceSessionStop'
+      security:
+      - DeviceTokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingSession'
+          description: ''
+        '403':
+          description: Serial or session belongs to another device
+        '404':
+          description: Session not found
+        '409':
+          description: Session is archived
+  /api/device/v1/telemetry/batches/:
+    post:
+      operationId: device_v1_telemetry_batches_create
+      description: Device-authenticated idempotent telemetry batch ingestion endpoint.
+      tags:
+      - Device Ingestion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemetryBatchUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TelemetryBatchUpload'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TelemetryBatchUpload'
+        required: true
+      security:
+      - DeviceTokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryBatchAck'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryBatchAck'
+          description: ''
+        '400':
+          description: Validation error or unsupported schema_version
+        '403':
+          description: Device serial or session ownership mismatch
+        '409':
+          description: Batch ID conflict or archived session
+        '413':
+          description: Batch payload exceeds size limit
   /api/v1/auth/csrf/:
     get:
       operationId: v1_auth_csrf_retrieve
@@ -450,6 +568,61 @@ paths:
               schema:
                 $ref: '#/components/schemas/CredentialIssuedResponse'
           description: ''
+  /api/v1/devices/{device_id}/quarantined-batches/:
+    get:
+      operationId: v1_devices_quarantined_batches_list
+      description: Inspect quarantined malformed/unsupported telemetry batches for
+        diagnostics.
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QuarantinedBatch'
+          description: ''
+  /api/v1/devices/{device_id}/sessions/:
+    get:
+      operationId: v1_devices_sessions_list
+      description: List recording sessions for an authorized device.
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: include_archived
+        schema:
+          type: boolean
+      - in: query
+        name: state
+        schema:
+          type: string
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecordingSession'
+          description: ''
   /api/v1/health/:
     get:
       operationId: v1_health_retrieve
@@ -548,6 +721,156 @@ paths:
               schema:
                 $ref: '#/components/schemas/SensorType'
           description: ''
+  /api/v1/sessions/{session_id}/:
+    get:
+      operationId: v1_sessions_retrieve
+      description: Retrieve or update metadata for an authorized recording session.
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingSession'
+          description: ''
+    patch:
+      operationId: v1_sessions_partial_update
+      description: Retrieve or update metadata for an authorized recording session.
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Sessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRecordingSessionUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRecordingSessionUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRecordingSessionUpdate'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingSession'
+          description: ''
+  /api/v1/sessions/{session_id}/archive/:
+    post:
+      operationId: v1_sessions_archive_create
+      description: Soft-archive a recording session (owner, manager grant, or superadmin).
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingSession'
+          description: ''
+  /api/v1/sessions/{session_id}/readings/:
+    get:
+      operationId: v1_sessions_readings_retrieve
+      description: Query typed samples for a recording session by stream, sequence,
+        time range, and stride.
+      parameters:
+      - in: query
+        name: downsample_stride
+        schema:
+          type: integer
+      - in: query
+        name: end_monotonic_us
+        schema:
+          type: integer
+      - in: query
+        name: limit
+        schema:
+          type: integer
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: since_sequence
+        schema:
+          type: integer
+      - in: query
+        name: start_monotonic_us
+        schema:
+          type: integer
+      - in: query
+        name: stream
+        schema:
+          type: string
+          enum:
+          - environment
+          - gnss
+          - imu
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionReadingsResponse'
+          description: ''
+  /api/v1/sessions/{session_id}/unarchive/:
+    post:
+      operationId: v1_sessions_unarchive_create
+      description: Restore a soft-archived recording session (owner, manager grant,
+        or superadmin).
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingSession'
+          description: ''
   /api/v1/users/:
     get:
       operationId: v1_users_list
@@ -645,6 +968,37 @@ paths:
           description: ''
 components:
   schemas:
+    AcceptedSequencesMap:
+      type: object
+      properties:
+        imu:
+          $ref: '#/components/schemas/AcceptedStreamSequences'
+        gnss:
+          $ref: '#/components/schemas/AcceptedStreamSequences'
+        environment:
+          $ref: '#/components/schemas/AcceptedStreamSequences'
+      required:
+      - environment
+      - gnss
+      - imu
+    AcceptedStreamSequences:
+      type: object
+      properties:
+        first:
+          type: integer
+          nullable: true
+        last:
+          type: integer
+          nullable: true
+        inserted:
+          type: integer
+        deduplicated:
+          type: integer
+      required:
+      - deduplicated
+      - first
+      - inserted
+      - last
     AcquisitionStateEnum:
       enum:
       - idle
@@ -1125,6 +1479,51 @@ components:
       - id
       - sensor_code
       - sensor_name
+    DeviceSessionStart:
+      type: object
+      properties:
+        session_id:
+          type: string
+          format: uuid
+        device_serial:
+          type: string
+          maxLength: 64
+        started_at_utc:
+          type: string
+          format: date-time
+          nullable: true
+        started_monotonic_us:
+          type: integer
+          minimum: 0
+          nullable: true
+        title:
+          type: string
+          default: ''
+          maxLength: 160
+        firmware_version:
+          type: string
+          default: ''
+          maxLength: 64
+        metadata: {}
+      required:
+      - session_id
+    DeviceSessionStop:
+      type: object
+      properties:
+        device_serial:
+          type: string
+          maxLength: 64
+        stopped_at_utc:
+          type: string
+          format: date-time
+          nullable: true
+        stopped_monotonic_us:
+          type: integer
+          minimum: 0
+          nullable: true
+        fault_closed:
+          type: boolean
+          default: false
     DeviceStatus:
       type: object
       properties:
@@ -1182,6 +1581,177 @@ components:
       required:
       - is_online
       - updated_at
+    EnvironmentSampleInput:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          minimum: 0
+        time_monotonic_us:
+          type: integer
+          minimum: 0
+        time_utc:
+          type: string
+          format: date-time
+          nullable: true
+        pressure_pa:
+          type: number
+          format: double
+          maximum: 200000.0
+          minimum: 10000.0
+          nullable: true
+        temperature_c:
+          type: number
+          format: double
+          maximum: 150.0
+          minimum: -80.0
+          nullable: true
+        relative_humidity_pct:
+          type: number
+          format: double
+          maximum: 100.0
+          minimum: 0.0
+          nullable: true
+      required:
+      - sequence
+      - time_monotonic_us
+    EnvironmentalSample:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        time_monotonic_us:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        time_utc:
+          type: string
+          format: date-time
+          nullable: true
+        pressure_pa:
+          type: number
+          format: double
+          nullable: true
+        temperature_c:
+          type: number
+          format: double
+          nullable: true
+        relative_humidity_pct:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - sequence
+      - time_monotonic_us
+    GnssFix:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        time_monotonic_us:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        time_utc:
+          type: string
+          format: date-time
+          nullable: true
+        lat_deg:
+          type: number
+          format: double
+          nullable: true
+        lon_deg:
+          type: number
+          format: double
+          nullable: true
+        alt_m:
+          type: number
+          format: double
+          nullable: true
+        speed_m_s:
+          type: number
+          format: double
+          nullable: true
+        fix_quality:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        satellites:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        hdop:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - sequence
+      - time_monotonic_us
+    GnssFixInput:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          minimum: 0
+        time_monotonic_us:
+          type: integer
+          minimum: 0
+        time_utc:
+          type: string
+          format: date-time
+          nullable: true
+        lat_deg:
+          type: number
+          format: double
+          maximum: 90.0
+          minimum: -90.0
+          nullable: true
+        lon_deg:
+          type: number
+          format: double
+          maximum: 180.0
+          minimum: -180.0
+          nullable: true
+        alt_m:
+          type: number
+          format: double
+          maximum: 100000.0
+          minimum: -1000.0
+          nullable: true
+        speed_m_s:
+          type: number
+          format: double
+          maximum: 2000.0
+          minimum: 0.0
+          nullable: true
+        fix_quality:
+          type: integer
+          maximum: 9
+          minimum: 0
+          default: 0
+        satellites:
+          type: integer
+          maximum: 64
+          minimum: 0
+          nullable: true
+        hdop:
+          type: number
+          format: double
+          maximum: 100.0
+          minimum: 0.0
+          nullable: true
+      required:
+      - sequence
+      - time_monotonic_us
     HealthResponse:
       type: object
       properties:
@@ -1192,6 +1762,126 @@ components:
       required:
       - database
       - status
+    ImuSample:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        time_monotonic_us:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        time_utc:
+          type: string
+          format: date-time
+          nullable: true
+        accel_x_m_s2:
+          type: number
+          format: double
+        accel_y_m_s2:
+          type: number
+          format: double
+        accel_z_m_s2:
+          type: number
+          format: double
+        gyro_x_rad_s:
+          type: number
+          format: double
+        gyro_y_rad_s:
+          type: number
+          format: double
+        gyro_z_rad_s:
+          type: number
+          format: double
+        mag_x_ut:
+          type: number
+          format: double
+          nullable: true
+        mag_y_ut:
+          type: number
+          format: double
+          nullable: true
+        mag_z_ut:
+          type: number
+          format: double
+          nullable: true
+        quat_w:
+          type: number
+          format: double
+          nullable: true
+        quat_x:
+          type: number
+          format: double
+          nullable: true
+        quat_y:
+          type: number
+          format: double
+          nullable: true
+        quat_z:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - accel_x_m_s2
+      - accel_y_m_s2
+      - accel_z_m_s2
+      - gyro_x_rad_s
+      - gyro_y_rad_s
+      - gyro_z_rad_s
+      - sequence
+      - time_monotonic_us
+    ImuSampleInput:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          minimum: 0
+        time_monotonic_us:
+          type: integer
+          minimum: 0
+        time_utc:
+          type: string
+          format: date-time
+          nullable: true
+        accel_m_s2:
+          type: array
+          items:
+            type: number
+            format: double
+          maxItems: 3
+          minItems: 3
+        gyro_rad_s:
+          type: array
+          items:
+            type: number
+            format: double
+          maxItems: 3
+          minItems: 3
+        mag_uT:
+          type: array
+          items:
+            type: number
+            format: double
+          nullable: true
+          maxItems: 3
+          minItems: 3
+        quat_wxyz:
+          type: array
+          items:
+            type: number
+            format: double
+          nullable: true
+          maxItems: 4
+          minItems: 4
+      required:
+      - accel_m_s2
+      - gyro_rad_s
+      - sequence
+      - time_monotonic_us
     Login:
       type: object
       properties:
@@ -1303,6 +1993,14 @@ components:
           $ref: '#/components/schemas/RoleEnum'
         is_active:
           type: boolean
+    PatchedRecordingSessionUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 160
+        notes:
+          type: string
     PatchedSensorType:
       type: object
       properties:
@@ -1339,6 +2037,166 @@ components:
         * `viewer` - Viewer
         * `operator` - Operator
         * `manager` - Manager
+    QuarantinedBatch:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        device:
+          type: integer
+          readOnly: true
+        batch_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        session_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        schema_version:
+          type: integer
+          readOnly: true
+          nullable: true
+        reason_code:
+          type: string
+          readOnly: true
+        error_detail:
+          readOnly: true
+        raw_payload:
+          readOnly: true
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - batch_id
+      - device
+      - error_detail
+      - id
+      - raw_payload
+      - reason_code
+      - received_at
+      - schema_version
+      - session_id
+    RecordingSession:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        device:
+          type: integer
+          readOnly: true
+        device_serial:
+          type: string
+          readOnly: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/StateEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        started_at_utc:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        stopped_at_utc:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        started_monotonic_us:
+          type: integer
+          readOnly: true
+          nullable: true
+        stopped_monotonic_us:
+          type: integer
+          readOnly: true
+          nullable: true
+        firmware_version:
+          type: string
+          readOnly: true
+        metadata:
+          readOnly: true
+        batch_count:
+          type: integer
+          readOnly: true
+        imu_sample_count:
+          type: integer
+          readOnly: true
+        gnss_sample_count:
+          type: integer
+          readOnly: true
+        environment_sample_count:
+          type: integer
+          readOnly: true
+        first_monotonic_us:
+          type: integer
+          readOnly: true
+          nullable: true
+        last_monotonic_us:
+          type: integer
+          readOnly: true
+          nullable: true
+        effective_imu_rate_hz:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        is_archived:
+          type: boolean
+          readOnly: true
+        archived_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        archived_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - archived_at
+      - archived_by
+      - batch_count
+      - created_at
+      - device
+      - device_serial
+      - effective_imu_rate_hz
+      - environment_sample_count
+      - firmware_version
+      - first_monotonic_us
+      - gnss_sample_count
+      - id
+      - imu_sample_count
+      - is_archived
+      - last_monotonic_us
+      - metadata
+      - notes
+      - started_at_utc
+      - started_monotonic_us
+      - state
+      - stopped_at_utc
+      - stopped_monotonic_us
+      - title
+      - updated_at
     RegistrationStateEnum:
       enum:
       - provisioned
@@ -1392,6 +2250,59 @@ components:
       - created_at
       - id
       - name
+    SessionReadingsResponse:
+      type: object
+      properties:
+        session_id:
+          type: string
+          format: uuid
+        stream:
+          $ref: '#/components/schemas/StreamEnum'
+        count:
+          type: integer
+        downsample_stride:
+          type: integer
+        next_sequence:
+          type: integer
+          nullable: true
+        imu:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImuSample'
+        gnss:
+          type: array
+          items:
+            $ref: '#/components/schemas/GnssFix'
+        environment:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnvironmentalSample'
+      required:
+      - count
+      - downsample_stride
+      - next_sequence
+      - session_id
+      - stream
+    StateEnum:
+      enum:
+      - open
+      - closed
+      - fault_closed
+      type: string
+      description: |-
+        * `open` - Open
+        * `closed` - Closed
+        * `fault_closed` - Fault Closed
+    StreamEnum:
+      enum:
+      - imu
+      - gnss
+      - environment
+      type: string
+      description: |-
+        * `imu` - imu
+        * `gnss` - gnss
+        * `environment` - environment
     SupplySourceEnum:
       enum:
       - unknown
@@ -1416,6 +2327,84 @@ components:
         * `uploading` - Uploading
         * `backlog` - Backlog
         * `error` - Error
+    TelemetryBatchAck:
+      type: object
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+        session_id:
+          type: string
+          format: uuid
+        schema_version:
+          type: integer
+        batch_sequence:
+          type: integer
+        duplicate:
+          type: boolean
+        accepted_sequences:
+          $ref: '#/components/schemas/AcceptedSequencesMap'
+      required:
+      - accepted_sequences
+      - batch_id
+      - batch_sequence
+      - duplicate
+      - schema_version
+      - session_id
+    TelemetryBatchUpload:
+      type: object
+      properties:
+        schema_version:
+          type: integer
+          minimum: 1
+        device_serial:
+          type: string
+          maxLength: 64
+        session_id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        batch_sequence:
+          type: integer
+          minimum: 0
+        first_sample_sequence:
+          type: integer
+          minimum: 0
+          nullable: true
+        last_sample_sequence:
+          type: integer
+          minimum: 0
+          nullable: true
+        created_at_device_utc:
+          type: string
+          format: date-time
+          nullable: true
+        samples:
+          $ref: '#/components/schemas/TelemetrySamplesInput'
+      required:
+      - batch_id
+      - batch_sequence
+      - device_serial
+      - samples
+      - schema_version
+      - session_id
+    TelemetrySamplesInput:
+      type: object
+      properties:
+        imu:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImuSampleInput'
+        gnss:
+          type: array
+          items:
+            $ref: '#/components/schemas/GnssFixInput'
+        environment:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnvironmentSampleInput'
     User:
       type: object
       properties:
