@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.devices",
+    "apps.telemetry",
 ]
 
 MIDDLEWARE = [
@@ -99,6 +100,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": env("AUTH_LOGIN_THROTTLE_RATE", default="10/min"),
         "device_heartbeat": env("DEVICE_HEARTBEAT_THROTTLE_RATE", default="120/min"),
+        "device_telemetry": env("DEVICE_TELEMETRY_THROTTLE_RATE", default="600/min"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -122,6 +124,9 @@ CSRF_COOKIE_DOMAIN = COOKIE_DOMAIN
 
 DEVICE_ONLINE_TIMEOUT_SECONDS = env.int("DEVICE_ONLINE_TIMEOUT_SECONDS", default=45)
 DEVICE_HEARTBEAT_INTERVAL_SECONDS = env.int("DEVICE_HEARTBEAT_INTERVAL_SECONDS", default=15)
+
+TELEMETRY_MAX_BATCH_BYTES = env.int("TELEMETRY_MAX_BATCH_BYTES", default=524288)
+TELEMETRY_MAX_SAMPLES_PER_BATCH = env.int("TELEMETRY_MAX_SAMPLES_PER_BATCH", default=2000)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "MotionNode API",
