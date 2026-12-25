@@ -33,7 +33,9 @@ def base_model(db: None) -> DeviceModel:
     imu = SensorType.objects.get(code="imu")
     pressure = SensorType.objects.get(code="pressure")
     model = DeviceModel.objects.create(code="MN-PROTO-A", name="MotionNode Prototype A")
-    DeviceModelSensor.objects.create(device_model=model, sensor_type=imu, is_optional=False, nominal_rate_hz=200.0)
+    DeviceModelSensor.objects.create(
+        device_model=model, sensor_type=imu, is_optional=False, nominal_rate_hz=200.0
+    )
     DeviceModelSensor.objects.create(
         device_model=model, sensor_type=pressure, is_optional=True, nominal_rate_hz=10.0
     )
@@ -42,7 +44,9 @@ def base_model(db: None) -> DeviceModel:
 
 @pytest.mark.django_db
 def test_model_capability_validation_and_optional_sensors(base_model: DeviceModel) -> None:
-    superadmin = User.objects.create_superuser(username="sa_dev", email="sa_dev@example.com", password="Password!123")
+    superadmin = User.objects.create_superuser(
+        username="sa_dev", email="sa_dev@example.com", password="Password!123"
+    )
     client = APIClient()
     client.force_authenticate(user=superadmin)
 
@@ -77,7 +81,9 @@ def test_model_capability_validation_and_optional_sensors(base_model: DeviceMode
 
 @pytest.mark.django_db
 def test_device_credential_hashing_rotation_revocation_and_auth_separation(base_model: DeviceModel) -> None:
-    superadmin = User.objects.create_superuser(username="sa_cred", email="sa_cred@example.com", password="Password!123")
+    superadmin = User.objects.create_superuser(
+        username="sa_cred", email="sa_cred@example.com", password="Password!123"
+    )
     sa_client = APIClient()
     sa_client.force_authenticate(user=superadmin)
 
@@ -106,7 +112,9 @@ def test_device_credential_hashing_rotation_revocation_and_auth_separation(base_
     assert dev_client.get("/api/device/v1/config/").status_code == 200
 
     # Rotate invalidates v1 immediately and activates v2
-    rot_res = sa_client.post(f"/api/v1/devices/{device_id}/credentials/rotate/", {"label": "bench"}, format="json")
+    rot_res = sa_client.post(
+        f"/api/v1/devices/{device_id}/credentials/rotate/", {"label": "bench"}, format="json"
+    )
     assert rot_res.status_code == 201
     token_v2 = rot_res.json()["device_token"]
     assert token_v2 != token_v1
@@ -116,11 +124,15 @@ def test_device_credential_hashing_rotation_revocation_and_auth_separation(base_
     assert dev_client.get("/api/device/v1/config/").status_code == 200
 
     # Suspended device rejected even with valid token
-    sa_client.patch(f"/api/v1/devices/{device_id}/", {"registration_state": RegistrationState.SUSPENDED}, format="json")
+    sa_client.patch(
+        f"/api/v1/devices/{device_id}/", {"registration_state": RegistrationState.SUSPENDED}, format="json"
+    )
     assert dev_client.get("/api/device/v1/config/").status_code == 403
 
     # Reactivate then revoke
-    sa_client.patch(f"/api/v1/devices/{device_id}/", {"registration_state": RegistrationState.ACTIVE}, format="json")
+    sa_client.patch(
+        f"/api/v1/devices/{device_id}/", {"registration_state": RegistrationState.ACTIVE}, format="json"
+    )
     assert dev_client.get("/api/device/v1/config/").status_code == 200
     assert sa_client.post(f"/api/v1/devices/{device_id}/credentials/revoke/").status_code == 204
     assert dev_client.get("/api/device/v1/config/").status_code in (401, 403)
@@ -128,7 +140,9 @@ def test_device_credential_hashing_rotation_revocation_and_auth_separation(base_
 
 @pytest.mark.django_db
 def test_heartbeat_independent_states_serial_binding_and_wifi_guard(base_model: DeviceModel) -> None:
-    superadmin = User.objects.create_superuser(username="sa_hb", email="sa_hb@example.com", password="Password!123")
+    superadmin = User.objects.create_superuser(
+        username="sa_hb", email="sa_hb@example.com", password="Password!123"
+    )
     sa_client = APIClient()
     sa_client.force_authenticate(user=superadmin)
 
@@ -187,21 +201,35 @@ def test_heartbeat_independent_states_serial_binding_and_wifi_guard(base_model: 
 
 @pytest.mark.django_db
 def test_device_authorization_owner_staff_grants_and_expiry(base_model: DeviceModel) -> None:
-    superadmin = User.objects.create_superuser(username="sa_auth", email="sa_auth@example.com", password="Password!123")
-    owner_a = User.objects.create_user(username="owner_a", email="a@example.com", password="Password!123", role=UserRole.USER)
-    owner_b = User.objects.create_user(username="owner_b", email="b@example.com", password="Password!123", role=UserRole.USER)
-    staff_1 = User.objects.create_user(username="staff_1", email="s1@example.com", password="Password!123", role=UserRole.STAFF)
-    staff_2 = User.objects.create_user(username="staff_2", email="s2@example.com", password="Password!123", role=UserRole.STAFF)
+    superadmin = User.objects.create_superuser(
+        username="sa_auth", email="sa_auth@example.com", password="Password!123"
+    )
+    owner_a = User.objects.create_user(
+        username="owner_a", email="a@example.com", password="Password!123", role=UserRole.USER
+    )
+    owner_b = User.objects.create_user(
+        username="owner_b", email="b@example.com", password="Password!123", role=UserRole.USER
+    )
+    staff_1 = User.objects.create_user(
+        username="staff_1", email="s1@example.com", password="Password!123", role=UserRole.STAFF
+    )
+    staff_2 = User.objects.create_user(
+        username="staff_2", email="s2@example.com", password="Password!123", role=UserRole.STAFF
+    )
     lab_group = Group.objects.create(name="MechLabStaff")
     staff_2.groups.add(lab_group)
 
     sa_client = APIClient()
     sa_client.force_authenticate(user=superadmin)
     dev_a = sa_client.post(
-        "/api/v1/devices/", {"serial_number": "MN-A", "device_model": "MN-PROTO-A", "owner": owner_a.pk}, format="json"
+        "/api/v1/devices/",
+        {"serial_number": "MN-A", "device_model": "MN-PROTO-A", "owner": owner_a.pk},
+        format="json",
     ).json()["device"]
     dev_b = sa_client.post(
-        "/api/v1/devices/", {"serial_number": "MN-B", "device_model": "MN-PROTO-A", "owner": owner_b.pk}, format="json"
+        "/api/v1/devices/",
+        {"serial_number": "MN-B", "device_model": "MN-PROTO-A", "owner": owner_b.pk},
+        format="json",
     ).json()["device"]
 
     # Normal user sees only own device; 404 on other's
