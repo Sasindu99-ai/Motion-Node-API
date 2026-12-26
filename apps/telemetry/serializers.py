@@ -350,6 +350,21 @@ class SessionReadingsResponseSerializer(serializers.Serializer[dict[str, Any]]):
     environment = EnvironmentalSampleSerializer(many=True, required=False)
 
 
+class BulkSessionActionSerializer(serializers.Serializer[dict[str, Any]]):
+    session_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        min_length=1,
+        max_length=100,
+    )
+    action = serializers.ChoiceField(choices=["archive", "unarchive"])
+
+
+class BulkSessionActionResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    action = serializers.ChoiceField(choices=["archive", "unarchive"])
+    updated_count = serializers.IntegerField()
+    sessions = RecordingSessionSerializer(many=True)
+
+
 class QuarantinedBatchSerializer(serializers.ModelSerializer[QuarantinedBatch]):
     class Meta:
         model = QuarantinedBatch
