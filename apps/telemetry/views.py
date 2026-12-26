@@ -1,22 +1,27 @@
 from typing import Any, cast
 from uuid import UUID
 
-from django.http import Http404
+from django.db.models import Q
+from django.http import Http404, StreamingHttpResponse
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.accounts.permissions import IsSuperAdmin
 from apps.devices.authentication import DevicePrincipal, DeviceTokenAuthentication
 from apps.devices.models import Device
 from apps.devices.permissions import IsDevicePrincipal
 from apps.devices.services.authorization import scope_devices_for_user
 from apps.telemetry.models import EnvironmentalSample, GnssFix, ImuSample, QuarantinedBatch, RecordingSession
 from apps.telemetry.serializers import (
+    BulkSessionActionResponseSerializer,
+    BulkSessionActionSerializer,
     DeviceSessionStartSerializer,
     DeviceSessionStopSerializer,
     EnvironmentalSampleSerializer,
@@ -35,9 +40,12 @@ from apps.telemetry.services.authorization import (
     can_view_quarantined_batches,
     scope_sessions_for_user,
 )
+from apps.telemetry.services.export import stream_session_csv, stream_session_json
 from apps.telemetry.services.ingestion import ingest_telemetry_batch
 from apps.telemetry.services.sessions import (
     archive_session,
+    bulk_archive_or_unarchive_sessions,
+    permanently_delete_session,
     start_or_reconcile_device_session,
     stop_device_session,
     unarchive_session,
@@ -47,6 +55,8 @@ from apps.telemetry.services.sessions import (
 DEFAULT_READINGS_LIMIT = 500
 MAX_READINGS_LIMIT = 2000
 MAX_DOWNSAMPLE_STRIDE = 1000
+DEFAULT_SESSIONS_LIMIT = 100
+MAX_SESSIONS_LIMIT = 500
 
 
 def _get_scoped_device_or_404(user: User, device_id: int) -> Device:
@@ -226,10 +236,79 @@ class DeviceSessionListView(APIView):
         return Response(RecordingSessionSerializer(qs, many=True).data)
 
 
-class SessionDetailView(APIView):
-    """Retrieve or update metadata for an authorized recording session."""
+class SessionListView(APIView):
+    """Cross-device historical session browser scoped by user authorization."""
 
     permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(name="device_id", type=int, required=False),
+            OpenApiParameter(
+                name="state",
+                type=str,
+                required=False,
+                enum=["open", "closed", "fault_closed"],
+            ),
+            OpenApiParameter(name="include_archived", type=bool, required=False),
+            OpenApiParameter(name="archived_only", type=bool, required=False),
+            OpenApiParameter(name="search", type=str, required=False),
+            OpenApiParameter(name="limit", type=int, required=False),
+        ],
+        responses={200: RecordingSessionSerializer(many=True)},
+        tags=["Sessions"],
+    )
+    def get(self, request: Request) -> Response:
+        user = cast(User, request.user)
+        qs = scope_sessions_for_user(RecordingSession.objects.select_related("device"), user)
+
+        device_id = _parse_int_query_param(request, "device_id", min_value=1)
+        if device_id is not None:
+            qs = qs.filter(device_id=device_id)
+
+        state_filter = request.query_params.get("state", "").strip().lower()
+        if state_filter:
+            if state_filter not in ("open", "closed", "fault_closed"):
+                raise ValidationError({"state": ["Must be one of: open, closed, fault_closed."]})
+            qs = qs.filter(state=state_filter)
+
+        archived_only = request.query_params.get("archived_only", "").lower() in ("true", "1", "yes")
+        include_archived = request.query_params.get("include_archived", "").lower() in ("true", "1", "yes")
+        if archived_only:
+            qs = qs.filter(archived_at__isnull=False)
+        elif not include_archived:
+            qs = qs.filter(archived_at__isnull=True)
+
+        search = request.query_params.get("search", "").strip()
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(device__serial_number__icontains=search)
+                | Q(device__name__icontains=search)
+            )
+
+        limit = (
+            _parse_int_query_param(
+                request,
+                "limit",
+                default=DEFAULT_SESSIONS_LIMIT,
+                min_value=1,
+                max_value=MAX_SESSIONS_LIMIT,
+            )
+            or DEFAULT_SESSIONS_LIMIT
+        )
+        return Response(RecordingSessionSerializer(qs[:limit], many=True).data)
+
+
+class SessionDetailView(APIView):
+    """Retrieve, update metadata, or permanently purge an authorized recording session."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get_permissions(self) -> list[BasePermission]:
+        if self.request.method == "DELETE":
+            return [IsAuthenticated(), IsSuperAdmin()]
+        return [IsAuthenticated()]
 
     @extend_schema(responses={200: RecordingSessionSerializer}, tags=["Sessions"])
     def get(self, request: Request, session_id: UUID) -> Response:
@@ -256,6 +335,129 @@ class SessionDetailView(APIView):
             request=request,
         )
         return Response(RecordingSessionSerializer(updated).data)
+
+    @extend_schema(
+        responses={
+            204: OpenApiResponse(description="Archived session permanently deleted"),
+            403: OpenApiResponse(description="Superadmin role required"),
+            404: OpenApiResponse(description="Session not found"),
+            409: OpenApiResponse(description="Session must be archived before deletion"),
+        },
+        tags=["Sessions"],
+    )
+    def delete(self, request: Request, session_id: UUID) -> Response:
+        user = cast(User, request.user)
+        session = _get_scoped_session_or_404(user, session_id)
+        permanently_delete_session(actor=user, session=session, request=request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SessionBulkActionView(APIView):
+    """Atomic bulk archive or restore endpoint for up to 100 recording sessions."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        request=BulkSessionActionSerializer,
+        responses={
+            200: BulkSessionActionResponseSerializer,
+            403: OpenApiResponse(description="Caller lacks archive permission on one or more sessions"),
+            404: OpenApiResponse(description="One or more sessions were not found in caller scope"),
+        },
+        tags=["Sessions"],
+    )
+    def post(self, request: Request) -> Response:
+        serializer = BulkSessionActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = cast(User, request.user)
+        action = cast(str, serializer.validated_data["action"])
+        session_ids = cast(list[UUID], serializer.validated_data["session_ids"])
+        updated = bulk_archive_or_unarchive_sessions(
+            actor=user,
+            session_ids=session_ids,
+            action=action,
+            request=request,
+        )
+        payload = {
+            "action": action,
+            "updated_count": len(updated),
+            "sessions": updated,
+        }
+        return Response(BulkSessionActionResponseSerializer(payload).data, status=status.HTTP_200_OK)
+
+
+class SessionExportView(APIView):
+    """Stream unit-preserving CSV or JSON telemetry exports for a recording session."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="export_format",
+                type=str,
+                required=False,
+                enum=["csv", "json"],
+            ),
+            OpenApiParameter(
+                name="stream",
+                type=str,
+                required=False,
+                enum=["imu", "gnss", "environment"],
+            ),
+            OpenApiParameter(name="start_monotonic_us", type=int, required=False),
+            OpenApiParameter(name="end_monotonic_us", type=int, required=False),
+        ],
+        responses={
+            200: OpenApiResponse(
+                response=OpenApiTypes.BINARY,
+                description="Streaming CSV or JSON telemetry export attachment",
+            ),
+            404: OpenApiResponse(description="Session not found"),
+        },
+        tags=["Sessions"],
+    )
+    def get(self, request: Request, session_id: UUID) -> StreamingHttpResponse:
+        user = cast(User, request.user)
+        session = _get_scoped_session_or_404(user, session_id)
+
+        export_format = request.query_params.get("export_format", "csv").strip().lower()
+        if export_format not in ("csv", "json"):
+            raise ValidationError({"export_format": ["Must be one of: csv, json."]})
+
+        raw_stream = request.query_params.get("stream", "").strip().lower()
+        if raw_stream and raw_stream not in ("imu", "gnss", "environment"):
+            raise ValidationError({"stream": ["Must be one of: imu, gnss, environment."]})
+
+        start_mono = _parse_int_query_param(request, "start_monotonic_us", min_value=0)
+        end_mono = _parse_int_query_param(request, "end_monotonic_us", min_value=0)
+        if start_mono is not None and end_mono is not None and end_mono < start_mono:
+            raise ValidationError({"end_monotonic_us": ["end_monotonic_us must be >= start_monotonic_us."]})
+
+        if export_format == "csv":
+            csv_stream = raw_stream or "imu"
+            filename, chunks = stream_session_csv(
+                session=session,
+                stream=csv_stream,
+                start_monotonic_us=start_mono,
+                end_monotonic_us=end_mono,
+            )
+            content_type = "text/csv; charset=utf-8"
+        else:
+            json_stream = raw_stream or None
+            filename, chunks = stream_session_json(
+                session=session,
+                stream=json_stream,
+                start_monotonic_us=start_mono,
+                end_monotonic_us=end_mono,
+            )
+            content_type = "application/json; charset=utf-8"
+
+        response = StreamingHttpResponse(chunks, content_type=content_type)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response["Cache-Control"] = "no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class SessionReadingsView(APIView):

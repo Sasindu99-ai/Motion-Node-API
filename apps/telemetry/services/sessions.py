@@ -7,10 +7,11 @@ from django.http import Http404, HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied
 
-from apps.accounts.models import User
+from apps.accounts.models import User, UserRole
 from apps.accounts.services.audit import record_audit_event
 from apps.devices.models import AcquisitionState, Device, DeviceStatus
 from apps.telemetry.models import RecordingSession, SessionState
+from apps.telemetry.services.authorization import can_archive_session, scope_sessions_for_user
 
 
 class SessionConflictError(APIException):
@@ -191,3 +192,108 @@ def unarchive_session(
             request=request,
         )
     return session
+
+
+@transaction.atomic
+def bulk_archive_or_unarchive_sessions(
+    *,
+    actor: User,
+    session_ids: list[UUID],
+    action: str,
+    request: HttpRequest | None = None,
+) -> list[RecordingSession]:
+    """Atomically archive or restore up to 100 recording sessions inside the caller's scope."""
+    unique_ids = list(dict.fromkeys(session_ids))
+    sessions = list(
+        scope_sessions_for_user(RecordingSession.objects.select_related("device"), actor)
+        .select_for_update(of=("self",))
+        .filter(pk__in=unique_ids)
+    )
+    if len(sessions) != len(unique_ids):
+        raise Http404("One or more recording sessions were not found.")
+
+    for session in sessions:
+        if not can_archive_session(actor, session):
+            raise PermissionDenied(
+                "You do not have permission to archive or restore one or more selected sessions."
+            )
+
+    by_id = {session.id: session for session in sessions}
+    ordered_sessions = [by_id[sid] for sid in unique_ids]
+    now = timezone.now()
+    changed_ids: list[str] = []
+
+    for session in ordered_sessions:
+        if action == "archive" and session.archived_at is None:
+            session.archived_at = now
+            session.archived_by = actor
+            session.save(update_fields=["archived_at", "archived_by", "updated_at"])
+            changed_ids.append(str(session.id))
+        elif action == "unarchive" and session.archived_at is not None:
+            session.archived_at = None
+            session.archived_by = None
+            session.save(update_fields=["archived_at", "archived_by", "updated_at"])
+            changed_ids.append(str(session.id))
+
+    if changed_ids:
+        audit_action = "session.bulk_archived" if action == "archive" else "session.bulk_unarchived"
+        record_audit_event(
+            actor=actor,
+            action=audit_action,
+            target_type="recording_session",
+            target_id="bulk",
+            metadata={
+                "action": action,
+                "requested_count": len(unique_ids),
+                "updated_count": len(changed_ids),
+                "session_ids": changed_ids,
+            },
+            request=request,
+        )
+
+    return ordered_sessions
+
+
+@transaction.atomic
+def permanently_delete_session(
+    *,
+    actor: User,
+    session: RecordingSession,
+    request: HttpRequest | None = None,
+) -> None:
+    """Two-step superadmin purge for an already archived recording session."""
+    if actor.role != UserRole.SUPERADMIN:
+        raise PermissionDenied("Only superadmins can permanently delete recording sessions.")
+
+    locked = (
+        RecordingSession.objects.select_related("device")
+        .select_for_update(of=("self",))
+        .filter(pk=session.pk)
+        .first()
+    )
+    if locked is None:
+        raise Http404("Recording session not found.")
+    if not locked.is_archived:
+        raise SessionConflictError("Session must be archived before permanent deletion.")
+
+    session_id_str = str(locked.id)
+    summary: dict[str, Any] = {
+        "device_id": locked.device_id,
+        "device_serial": locked.device.serial_number,
+        "title": locked.title,
+        "state": locked.state,
+        "batch_count": locked.batch_count,
+        "imu_sample_count": locked.imu_sample_count,
+        "gnss_sample_count": locked.gnss_sample_count,
+        "environment_sample_count": locked.environment_sample_count,
+        "archived_at": locked.archived_at.isoformat() if locked.archived_at else None,
+    }
+    locked.delete()
+    record_audit_event(
+        actor=actor,
+        action="session.deleted",
+        target_type="recording_session",
+        target_id=session_id_str,
+        metadata=summary,
+        request=request,
+    )

@@ -721,10 +721,57 @@ paths:
               schema:
                 $ref: '#/components/schemas/SensorType'
           description: ''
+  /api/v1/sessions/:
+    get:
+      operationId: v1_sessions_list
+      description: Cross-device historical session browser scoped by user authorization.
+      parameters:
+      - in: query
+        name: archived_only
+        schema:
+          type: boolean
+      - in: query
+        name: device_id
+        schema:
+          type: integer
+      - in: query
+        name: include_archived
+        schema:
+          type: boolean
+      - in: query
+        name: limit
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: state
+        schema:
+          type: string
+          enum:
+          - closed
+          - fault_closed
+          - open
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecordingSession'
+          description: ''
   /api/v1/sessions/{session_id}/:
     get:
       operationId: v1_sessions_retrieve
-      description: Retrieve or update metadata for an authorized recording session.
+      description: Retrieve, update metadata, or permanently purge an authorized recording
+        session.
       parameters:
       - in: path
         name: session_id
@@ -745,7 +792,8 @@ paths:
           description: ''
     patch:
       operationId: v1_sessions_partial_update
-      description: Retrieve or update metadata for an authorized recording session.
+      description: Retrieve, update metadata, or permanently purge an authorized recording
+        session.
       parameters:
       - in: path
         name: session_id
@@ -775,6 +823,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecordingSession'
           description: ''
+    delete:
+      operationId: v1_sessions_destroy
+      description: Retrieve, update metadata, or permanently purge an authorized recording
+        session.
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: Archived session permanently deleted
+        '403':
+          description: Superadmin role required
+        '404':
+          description: Session not found
+        '409':
+          description: Session must be archived before deletion
   /api/v1/sessions/{session_id}/archive/:
     post:
       operationId: v1_sessions_archive_create
@@ -797,6 +869,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecordingSession'
           description: ''
+  /api/v1/sessions/{session_id}/export/:
+    get:
+      operationId: v1_sessions_export_retrieve
+      description: Stream unit-preserving CSV or JSON telemetry exports for a recording
+        session.
+      parameters:
+      - in: query
+        name: end_monotonic_us
+        schema:
+          type: integer
+      - in: query
+        name: export_format
+        schema:
+          type: string
+          enum:
+          - csv
+          - json
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: start_monotonic_us
+        schema:
+          type: integer
+      - in: query
+        name: stream
+        schema:
+          type: string
+          enum:
+          - environment
+          - gnss
+          - imu
+      tags:
+      - Sessions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: Streaming CSV or JSON telemetry export attachment
+        '404':
+          description: Session not found
   /api/v1/sessions/{session_id}/readings/:
     get:
       operationId: v1_sessions_readings_retrieve
@@ -871,6 +992,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecordingSession'
           description: ''
+  /api/v1/sessions/bulk-action/:
+    post:
+      operationId: v1_sessions_bulk_action_create
+      description: Atomic bulk archive or restore endpoint for up to 100 recording
+        sessions.
+      tags:
+      - Sessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkSessionAction'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BulkSessionAction'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BulkSessionAction'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkSessionActionResponse'
+          description: ''
+        '403':
+          description: Caller lacks archive permission on one or more sessions
+        '404':
+          description: One or more sessions were not found in caller scope
   /api/v1/users/:
     get:
       operationId: v1_users_list
@@ -1009,6 +1162,44 @@ components:
         * `idle` - Idle
         * `recording` - Recording
         * `fault` - Fault
+    ActionEnum:
+      enum:
+      - archive
+      - unarchive
+      type: string
+      description: |-
+        * `archive` - archive
+        * `unarchive` - unarchive
+    BulkSessionAction:
+      type: object
+      properties:
+        session_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 100
+          minItems: 1
+        action:
+          $ref: '#/components/schemas/ActionEnum'
+      required:
+      - action
+      - session_ids
+    BulkSessionActionResponse:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/ActionEnum'
+        updated_count:
+          type: integer
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordingSession'
+      required:
+      - action
+      - sessions
+      - updated_count
     CategoryEnum:
       enum:
       - motion
